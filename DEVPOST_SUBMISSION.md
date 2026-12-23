@@ -50,10 +50,9 @@ Voice AI is mostly conversation design: short answers, clear handoffs, and grace
 Twilio Programmable Voice, Python, Flask, Anthropic Claude API, ngrok
 
 ## Demo
-- Video (simulated calls and code walkthrough): [ADD VIDEO LINK HERE]
+- Video (simulated calls and code walkthrough): https://youtu.be/XcyyROFw7Jo
 - Code: https://github.com/Actualjudgepresident/twilio-voice-assistant
 
 ## Before you submit (checklist)
-- [ ] Add the video link above.
 - [ ] Check the Official Rules for required fields and any Twilio-specific requirements.
 - [ ] Review everything above, then submit on Devpost yourself.
