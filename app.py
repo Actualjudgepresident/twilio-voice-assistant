@@ -138,7 +138,8 @@ def respond():
     if not speech:
         return twiml(listen(resp))
 
-    if any(word in speech.lower() for word in S["transfer_words"]):
+    transfer_words = sum((v["transfer_words"] for v in STRINGS.values()), ())
+    if any(word in speech.lower() for word in transfer_words):
         if HUMAN_NUMBER:
             resp.say(S["connecting"], language=LANG)
             resp.dial(HUMAN_NUMBER)
