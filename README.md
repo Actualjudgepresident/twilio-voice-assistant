@@ -39,6 +39,10 @@ Call the number and speak.
 
 Transfer keywords (`human`, `agent`, `person`, `transfer`) dial `HUMAN_NUMBER` when set.
 
+## Outbound calls
+
+`POST /call?token=...&to=+E164number` makes the app call a phone number, which then talks to the assistant. Set `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_FROM_NUMBER`, and a long random `CALL_TOKEN` in `.env`. It needs a Twilio number to call from, and the server must be reachable (ngrok). Keep `CALL_TOKEN` secret, since anyone with it can place calls.
+
 ## Swahili
 
 Set `SPEECH_LANGUAGE=sw-KE` in `.env` to run calls in Swahili. The greeting, FAQ, transfer keywords, and Claude's replies switch to Swahili. Twilio's support for `sw-KE` depends on the speech provider and model you use, so test it with a real call before relying on it.

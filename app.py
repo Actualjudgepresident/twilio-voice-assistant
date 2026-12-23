@@ -9,7 +9,9 @@ Call flow:
 
 Set SPEECH_LANGUAGE=sw-KE in .env to run the call in Swahili.
 """
+import hmac
 import os
+import re
 
 from dotenv import load_dotenv
 from flask import Flask, request, Response
@@ -173,6 +175,35 @@ def respond():
 @app.route("/", methods=["GET"])
 def health():
     return "Voice assistant is running."
+
+
+@app.route("/call", methods=["POST", "GET"])
+def outbound_call():
+    """Place an outbound call to a number, which then talks to the assistant.
+
+    Protected by CALL_TOKEN: pass ?token=... and ?to=+E.164number.
+    """
+    expected = os.environ.get("CALL_TOKEN", "")
+    token = request.values.get("token", "")
+    if not expected or not hmac.compare_digest(token, expected):
+        return Response("Forbidden", status=403)
+
+    to = request.values.get("to", "").strip()
+    if not re.fullmatch(r"\+[1-9]\d{6,14}", to):
+        return Response("Invalid 'to' number. Use E.164 format, e.g. +254700000000.", status=400)
+
+    sid = os.environ.get("TWILIO_ACCOUNT_SID", "")
+    auth = os.environ.get("TWILIO_AUTH_TOKEN", "")
+    from_number = os.environ.get("TWILIO_FROM_NUMBER", "")
+    base = os.environ.get("PUBLIC_BASE_URL", request.host_url.rstrip("/"))
+    if not (sid and auth and from_number):
+        return Response("Outbound calling is not configured.", status=500)
+
+    from twilio.rest import Client
+
+    client = Client(sid, auth)
+    call = client.calls.create(to=to, from_=from_number, url=f"{base}/voice", method="POST")
+    return {"status": "calling", "to": to, "call_sid": call.sid}
 
 
 if __name__ == "__main__":
