@@ -11,8 +11,11 @@ Set SPEECH_LANGUAGE=sw-KE in .env to run the call in Swahili.
 """
 import os
 
+from dotenv import load_dotenv
 from flask import Flask, request, Response
 from twilio.twiml.voice_response import VoiceResponse, Gather
+
+load_dotenv()  # read settings from .env, if present
 
 app = Flask(__name__)
 
