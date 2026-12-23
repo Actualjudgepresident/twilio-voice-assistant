@@ -98,7 +98,11 @@ const T = {
     transferWords: ["binadamu", "mtu", "mwanatimu", "unganisha"],
   },
 };
-const SW_MARKERS = ["habari", "asante", "nataka", "ngapi", "tafadhali", "sijui", "hujambo", "karibu", "bei", "saa", "mahali", "binadamu", "ndiyo", "hapana"];
+const SW_MARKERS = ["habari", "jambo", "hujambo", "mambo", "asante", "nataka", "ngapi", "tafadhali", "sijui", "karibu", "bei", "saa", "mahali", "binadamu", "ndiyo", "hapana"];
+const GREET = {
+  sw: { words: ["habari", "jambo", "hujambo", "mambo", "hamjambo"], answer: "Habari! Karibu. Naweza kukusaidia vipi leo?" },
+  en: { words: ["hello", "hi", "hey", "good morning", "good afternoon"], answer: "Hello! How can I help you today?" },
+};
 
 const phone = document.getElementById("phone");
 const say = document.getElementById("say");
@@ -144,6 +148,12 @@ function reply(speech) {
   if (!speech.trim()) return { text: lang.stillThere, end: true, lang: detectLang(speech) };
   if (lang.transferWords.some(w => lower.includes(w)) || T.en.transferWords.some(w => lower.includes(w)) || T.sw.transferWords.some(w => lower.includes(w))) {
     return { text: lang.transfer, end: true, lang: detectLang(speech), transfer: true };
+  }
+  for (const code of ["sw", "en"]) {
+    const tokens = lower.replace(/[?,.!]/g, " ").trim().split(/\s+/);
+    if (GREET[code].words.some(w => (w.includes(" ") ? lower.includes(w) : tokens.includes(w)))) {
+      return { text: GREET[code].answer, lang: code };
+    }
   }
   for (const f of [...T.en.faq.map(f => ({...f, l: "en"})), ...T.sw.faq.map(f => ({...f, l: "sw"}))]) {
     if (f.keys.some(k => lower.includes(k))) return { text: f.answer, lang: f.l };

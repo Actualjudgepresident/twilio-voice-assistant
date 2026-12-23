@@ -73,8 +73,14 @@ S = STRINGS[LANG]
 _sessions = {}  # CallSid -> list of {"role", "content"} turns
 
 # Words that mark a caller's speech as Swahili. Anything else is treated as English.
-SW_MARKERS = {"habari", "asante", "nataka", "ngapi", "tafadhali", "sijui",
-              "hujambo", "karibu", "bei", "saa", "mahali", "binadamu", "ndiyo", "hapana"}
+SW_MARKERS = {"habari", "jambo", "hujambo", "mambo", "asante", "nataka", "ngapi",
+              "tafadhali", "sijui", "karibu", "bei", "saa", "mahali", "binadamu",
+              "ndiyo", "hapana"}
+GREETINGS = {
+    "sw-KE": ({"habari", "jambo", "hujambo", "mambo", "hamjambo"},
+              "Habari! Karibu. Naweza kukusaidia vipi leo?"),
+    "en-US": ({"hello", "hi", "hey"}, "Hello! How can I help you today?"),
+}
 
 
 def detect_lang(text):
@@ -115,6 +121,12 @@ def ask_llm(call_sid, user_text, reply_lang):
                     break
             if reply:
                 break
+        if reply is None:
+            tokens = set(re.findall(r"[a-z]+", lowered))
+            for words, answer in GREETINGS.values():
+                if tokens & words:
+                    reply = answer
+                    break
         if reply is None:
             reply = R["fallback"]
 
