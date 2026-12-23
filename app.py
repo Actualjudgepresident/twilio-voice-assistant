@@ -1,11 +1,13 @@
-"""Twilio Voice AI assistant.
+"""Twilio Voice AI assistant (English or Swahili).
 
 Call flow:
   1. Twilio hits POST /voice when a call comes in. We greet the caller and
      start listening for speech.
   2. Twilio transcribes the speech and hits POST /respond with SpeechResult.
-  3. We answer (Claude if ANTHROPIC_API_KEY is set, otherwise a local FAQ
-     fallback), speak the reply, and listen again.
+  3. We answer (Claude if ANTHROPIC_API_KEY is set, otherwise a local FAQ),
+     speak the reply, and listen again.
+
+Set SPEECH_LANGUAGE=sw-KE in .env to run the call in Swahili.
 """
 import os
 
@@ -16,17 +18,53 @@ app = Flask(__name__)
 
 BUSINESS_NAME = os.environ.get("BUSINESS_NAME", "our company")
 HUMAN_NUMBER = os.environ.get("HUMAN_NUMBER", "")  # E.164, e.g. +254700000000
-SYSTEM_PROMPT = (
-    f"You are a friendly phone assistant for {BUSINESS_NAME}. "
-    "Answer in one or two short sentences, since the reply is spoken aloud. "
-    "If you cannot help, offer to transfer the caller to a human."
-)
+LANG = os.environ.get("SPEECH_LANGUAGE", "en-US")  # "en-US" or "sw-KE"
 
-FAQ = {
-    "hours": "We are open Monday to Friday, eight in the morning to six in the evening.",
-    "price": "Our basic plan starts at fifty dollars a month. Would you like more detail?",
-    "location": "We are based in Nairobi, with online support available everywhere.",
+STRINGS = {
+    "en-US": {
+        "greeting": "Hello, thanks for calling {name}. How can I help you today?",
+        "still_there": "Are you still there? Goodbye for now.",
+        "connecting": "Connecting you to a team member now.",
+        "no_transfer": "I can't transfer you right now. Please call back during business hours.",
+        "llm_error": "Sorry, I had trouble with that. Could you say it again?",
+        "fallback": "I'm not sure about that. I can share our hours, prices, or location.",
+        "system": (
+            "You are a friendly phone assistant for {name}. "
+            "Answer in one or two short sentences, since the reply is spoken aloud. "
+            "If you cannot help, offer to transfer the caller to a human."
+        ),
+        "faq": {
+            "hours": "We are open Monday to Friday, eight in the morning to six in the evening.",
+            "price": "Our basic plan starts at fifty dollars a month. Would you like more detail?",
+            "location": "We are based in Nairobi, with online support available everywhere.",
+        },
+        "transfer_words": ("human", "agent", "person", "transfer"),
+    },
+    "sw-KE": {
+        "greeting": "Habari, asante kwa kupiga simu {name}. Naweza kukusaidia vipi leo?",
+        "still_there": "Bado uko hapo? Kwaheri kwa sasa.",
+        "connecting": "Ninakuunganisha na mwanatimu sasa hivi.",
+        "no_transfer": "Siwezi kukuunganisha sasa hivi. Tafadhali piga tena wakati wa saa za kazi.",
+        "llm_error": "Samahani, nimepata tatizo. Tafadhali rudia.",
+        "fallback": "Sina uhakika kuhusu hilo. Naweza kukueleza saa za kazi, bei, au mahali tulipo.",
+        "system": (
+            "Wewe ni msaidizi wa simu mwenye urafiki wa {name}. "
+            "Jibu kwa Kiswahili kwa sentensi moja au mbili fupi, kwa sababu jibu litasomwa kwa sauti. "
+            "Ikiwa huwezi kusaidia, mpe mpigaji simu chaguo la kuzungumza na binadamu."
+        ),
+        "faq": {
+            "saa": "Tuko wazi Jumatatu hadi Ijumaa, saa mbili asubuhi hadi saa kumi na mbili jioni.",
+            "bei": "Mpango wetu wa msingi unaanza shilingi elfu sita kwa mwezi. Ungependa maelezo zaidi?",
+            "mahali": "Tuko Nairobi, na msaada wa mtandaoni unapatikana kila mahali.",
+        },
+        "transfer_words": ("binadamu", "mtu", "mwanatimu", "unganisha"),
+    },
 }
+
+if LANG not in STRINGS:
+    raise ValueError(f"SPEECH_LANGUAGE must be one of {list(STRINGS)}, got {LANG!r}")
+S = STRINGS[LANG]
+SYSTEM_PROMPT = S["system"].format(name=BUSINESS_NAME)
 
 _sessions = {}  # CallSid -> list of {"role", "content"} turns
 
@@ -51,16 +89,16 @@ def ask_llm(call_sid, user_text):
             reply = msg.content[0].text.strip()
         except Exception as exc:  # keep the call alive if the API fails
             app.logger.error("LLM error: %s", exc)
-            reply = "Sorry, I had trouble with that. Could you say it again?"
+            reply = S["llm_error"]
     else:
         lowered = user_text.lower()
         reply = None
-        for keyword, answer in FAQ.items():
+        for keyword, answer in S["faq"].items():
             if keyword in lowered:
                 reply = answer
                 break
         if reply is None:
-            reply = "I'm not sure about that. I can share our hours, prices, or location."
+            reply = S["fallback"]
 
     history.append({"role": "assistant", "content": reply})
     return reply
@@ -72,11 +110,11 @@ def listen(response):
         action="/respond",
         method="POST",
         speech_timeout="auto",
-        language="en-US",
+        language=LANG,
     )
     response.append(gather)
     # Runs if the caller says nothing.
-    response.say("Are you still there? Goodbye for now.")
+    response.say(S["still_there"], language=LANG)
     return response
 
 
@@ -87,7 +125,7 @@ def twiml(response):
 @app.route("/voice", methods=["POST"])
 def voice():
     resp = VoiceResponse()
-    resp.say(f"Hello, thanks for calling {BUSINESS_NAME}. How can I help you today?")
+    resp.say(S["greeting"].format(name=BUSINESS_NAME), language=LANG)
     return twiml(listen(resp))
 
 
@@ -100,17 +138,17 @@ def respond():
     if not speech:
         return twiml(listen(resp))
 
-    if any(word in speech.lower() for word in ("human", "agent", "person", "transfer")):
+    if any(word in speech.lower() for word in S["transfer_words"]):
         if HUMAN_NUMBER:
-            resp.say("Connecting you to a team member now.")
+            resp.say(S["connecting"], language=LANG)
             resp.dial(HUMAN_NUMBER)
         else:
-            resp.say("I can't transfer you right now. Please call back during business hours.")
+            resp.say(S["no_transfer"], language=LANG)
             resp.hangup()
         return twiml(resp)
 
     reply = ask_llm(call_sid, speech)
-    resp.say(reply)
+    resp.say(reply, language=LANG)
     return twiml(listen(resp))
 
 

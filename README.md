@@ -39,6 +39,10 @@ Call the number and speak.
 
 Transfer keywords (`human`, `agent`, `person`, `transfer`) dial `HUMAN_NUMBER` when set.
 
+## Swahili
+
+Set `SPEECH_LANGUAGE=sw-KE` in `.env` to run calls in Swahili. The greeting, FAQ, transfer keywords, and Claude's replies switch to Swahili. Twilio's support for `sw-KE` depends on the speech provider and model you use, so test it with a real call before relying on it.
+
 ## Notes
 
 - Conversation history is kept in memory per call, so it resets when the server restarts.
