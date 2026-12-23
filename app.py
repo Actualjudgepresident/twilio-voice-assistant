@@ -36,6 +36,7 @@ STRINGS = {
         "faq": {
             "hours": "We are open Monday to Friday, eight in the morning to six in the evening.",
             "price": "Our basic plan starts at fifty dollars a month. Would you like more detail?",
+            "how much": "Our basic plan starts at fifty dollars a month. Would you like more detail?",
             "location": "We are based in Nairobi, with online support available everywhere.",
         },
         "transfer_words": ("human", "agent", "person", "transfer"),
@@ -64,13 +65,21 @@ STRINGS = {
 if LANG not in STRINGS:
     raise ValueError(f"SPEECH_LANGUAGE must be one of {list(STRINGS)}, got {LANG!r}")
 S = STRINGS[LANG]
-SYSTEM_PROMPT = S["system"].format(name=BUSINESS_NAME)
-
 _sessions = {}  # CallSid -> list of {"role", "content"} turns
 
+# Words that mark a caller's speech as Swahili. Anything else is treated as English.
+SW_MARKERS = {"habari", "asante", "nataka", "ngapi", "tafadhali", "sijui",
+              "hujambo", "karibu", "bei", "saa", "mahali", "binadamu", "ndiyo", "hapana"}
 
-def ask_llm(call_sid, user_text):
-    """Return a reply using Claude when configured, otherwise the FAQ fallback."""
+
+def detect_lang(text):
+    words = set(text.lower().replace("?", " ").replace(",", " ").split())
+    return "sw-KE" if words & SW_MARKERS else "en-US"
+
+
+def ask_llm(call_sid, user_text, reply_lang):
+    """Return (reply, language). Uses Claude when configured, otherwise the FAQ."""
+    R = STRINGS[reply_lang]
     history = _sessions.setdefault(call_sid, [])
     history.append({"role": "user", "content": user_text})
 
@@ -83,22 +92,26 @@ def ask_llm(call_sid, user_text):
             msg = client.messages.create(
                 model=os.environ.get("CLAUDE_MODEL", "claude-haiku-5-5"),
                 max_tokens=150,
-                system=SYSTEM_PROMPT,
+                system=R["system"].format(name=BUSINESS_NAME),
                 messages=history[-10:],
             )
             reply = msg.content[0].text.strip()
         except Exception as exc:  # keep the call alive if the API fails
             app.logger.error("LLM error: %s", exc)
-            reply = S["llm_error"]
+            reply = R["llm_error"]
     else:
         lowered = user_text.lower()
         reply = None
-        for keyword, answer in S["faq"].items():
-            if keyword in lowered:
-                reply = answer
+        # Match FAQ keywords in both languages, so either can trigger an answer.
+        for lang_strings in STRINGS.values():
+            for keyword, answer in lang_strings["faq"].items():
+                if keyword in lowered:
+                    reply = answer
+                    break
+            if reply:
                 break
         if reply is None:
-            reply = S["fallback"]
+            reply = R["fallback"]
 
     history.append({"role": "assistant", "content": reply})
     return reply
@@ -148,8 +161,9 @@ def respond():
             resp.hangup()
         return twiml(resp)
 
-    reply = ask_llm(call_sid, speech)
-    resp.say(reply, language=LANG)
+    reply_lang = detect_lang(speech)
+    reply = ask_llm(call_sid, speech, reply_lang)
+    resp.say(reply, language=reply_lang)
     return twiml(listen(resp))
 
 
