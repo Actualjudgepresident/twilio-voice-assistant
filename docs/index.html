@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Voice AI Assistant: Live Demo (simulated)</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, Arial, sans-serif; background: #0f172a; color: #e5e7eb; }
+  header { padding: 20px 24px; background: #111827; border-bottom: 1px solid #1f2937; }
+  header h1 { margin: 0; font-size: 22px; }
+  header p { margin: 6px 0 0; color: #9ca3af; font-size: 14px; }
+  main { max-width: 820px; margin: 0 auto; padding: 24px; }
+  .note { background: #1e293b; border-left: 4px solid #f59e0b; padding: 12px 16px; border-radius: 8px; font-size: 14px; color: #fde68a; margin-bottom: 20px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+  button { cursor: pointer; border: 0; border-radius: 8px; padding: 10px 16px; font-size: 15px; color: white; background: #2563eb; }
+  button.secondary { background: #374151; }
+  button.green { background: #16a34a; }
+  button:disabled { opacity: .5; cursor: default; }
+  .lang { display: flex; gap: 8px; align-items: center; font-size: 14px; color: #9ca3af; }
+  select { background: #1f2937; color: #e5e7eb; border: 1px solid #374151; border-radius: 6px; padding: 6px; }
+  #phone { background: #111827; border: 1px solid #1f2937; border-radius: 16px; padding: 16px; min-height: 380px; }
+  .bubble { max-width: 75%; padding: 10px 14px; border-radius: 14px; margin: 8px 0; font-size: 15px; line-height: 1.4; }
+  .assistant { background: #2563eb; color: white; margin-right: auto; }
+  .caller { background: #16a34a; color: white; margin-left: auto; }
+  .system { color: #9ca3af; font-size: 13px; text-align: center; margin: 10px 0; }
+  .row { display: flex; gap: 8px; margin-top: 14px; }
+  .row input { flex: 1; padding: 10px 12px; border-radius: 8px; border: 1px solid #374151; background: #1f2937; color: #e5e7eb; font-size: 15px; }
+  h2 { font-size: 16px; margin: 24px 0 8px; }
+  code { background: #1f2937; padding: 2px 6px; border-radius: 4px; }
+  a { color: #93c5fd; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Voice AI Assistant: Live Demo</h1>
+  <p>Slender Touch Ventures Ltd. Answers calls with AI, speaks English or Swahili, hands off to a human.</p>
+</header>
+<main>
+  <div class="note">
+    <strong>Simulated demo.</strong> This page plays the same logic as the Python app, in your browser. It is not a real phone line. The real app runs on Twilio with the <code>/voice</code> and <code>/respond</code> webhooks, and the code is in this repository.
+  </div>
+
+  <div class="controls">
+    <button id="inbound" class="green">Call the business (inbound)</button>
+    <button id="outbound" class="secondary">Outbound call to a customer</button>
+    <button id="reset" class="secondary">Reset</button>
+    <label class="lang">Language
+      <select id="lang">
+        <option value="en">English</option>
+        <option value="sw">Swahili</option>
+      </select>
+    </label>
+  </div>
+
+  <div id="phone"></div>
+  <div class="row">
+    <input id="say" placeholder="Type what the caller says, e.g. 'what are your hours' or 'saa zenu ni zipi'" disabled>
+    <button id="send" disabled>Send</button>
+  </div>
+
+  <h2>How it works</h2>
+  <ul>
+    <li><strong>Inbound:</strong> Twilio calls <code>POST /voice</code>, the assistant greets the caller and listens, then <code>POST /respond</code> answers each request.</li>
+    <li><strong>Outbound:</strong> <code>POST /call?to=+E164</code> (protected by a secret token) makes Twilio call a number, which then reaches the same assistant.</li>
+    <li><strong>Transfer:</strong> asking for a human (English or Swahili) transfers to a team member when a transfer number is set.</li>
+  </ul>
+  <p>Source code: <a href="https://github.com/Actualjudgepresident/twilio-voice-assistant">github.com/Actualjudgepresident/twilio-voice-assistant</a></p>
+</main>
+
+<script>
+const BUSINESS = "Slender Touch Ventures Ltd";
+const T = {
+  en: {
+    greeting: `Hello, thanks for calling ${BUSINESS}. How can I help you today?`,
+    outGreeting: `Hello, this is ${BUSINESS} calling. Is this a good time to talk?`,
+    stillThere: "Are you still there? Goodbye for now.",
+    fallback: "I'm not sure about that. I can share our hours, prices, or location.",
+    transfer: "Connecting you to a team member now.",
+    faq: [
+      { keys: ["hour", "open", "time"], answer: "We are open Monday to Friday, eight in the morning to six in the evening." },
+      { keys: ["price", "cost", "how much"], answer: "Our basic plan starts at fifty dollars a month. Would you like more detail?" },
+      { keys: ["location", "where"], answer: "We are based in Nairobi, with online support available everywhere." },
+    ],
+    transferWords: ["human", "agent", "person", "transfer"],
+  },
+  sw: {
+    greeting: `Habari, asante kwa kupiga simu ${BUSINESS}. Naweza kukusaidia vipi leo?`,
+    outGreeting: `Habari, hii ni ${BUSINESS} inayopiga simu. Je, ni wakati mzuri kuzungumza?`,
+    stillThere: "Bado uko hapo? Kwaheri kwa sasa.",
+    fallback: "Sina uhakika kuhusu hilo. Naweza kukueleza saa za kazi, bei, au mahali tulipo.",
+    transfer: "Ninakuunganisha na mwanatimu sasa hivi.",
+    faq: [
+      { keys: ["saa"], answer: "Tuko wazi Jumatatu hadi Ijumaa, saa mbili asubuhi hadi saa kumi na mbili jioni." },
+      { keys: ["bei", "ngapi"], answer: "Mpango wetu wa msingi unaanza shilingi elfu sita kwa mwezi. Ungependa maelezo zaidi?" },
+      { keys: ["mahali", "wapi"], answer: "Tuko Nairobi, na msaada wa mtandaoni unapatikana kila mahali." },
+    ],
+    transferWords: ["binadamu", "mtu", "mwanatimu", "unganisha"],
+  },
+};
+const SW_MARKERS = ["habari", "asante", "nataka", "ngapi", "tafadhali", "sijui", "hujambo", "karibu", "bei", "saa", "mahali", "binadamu", "ndiyo", "hapana"];
+
+const phone = document.getElementById("phone");
+const say = document.getElementById("say");
+const send = document.getElementById("send");
+const langSelect = document.getElementById("lang");
+let active = false;
+let turn = 0;
+
+function add(cls, text) {
+  const d = document.createElement("div");
+  d.className = "bubble " + cls;
+  d.textContent = text;
+  phone.appendChild(d);
+  phone.scrollTop = phone.scrollHeight;
+}
+function sys(text) {
+  const d = document.createElement("div");
+  d.className = "system";
+  d.textContent = text;
+  phone.appendChild(d);
+}
+
+function startCall(outbound) {
+  phone.innerHTML = "";
+  active = true;
+  turn = 0;
+  const lang = T[langSelect.value];
+  sys(outbound ? "Outbound call placed by the assistant" : "Inbound call connected");
+  add("assistant", outbound ? lang.outGreeting : lang.greeting);
+  say.disabled = false;
+  send.disabled = false;
+  say.focus();
+}
+
+function detectLang(text) {
+  const words = text.toLowerCase().replace(/[?,.!]/g, " ").split(/\s+/);
+  return words.some(w => SW_MARKERS.includes(w)) ? "sw" : "en";
+}
+
+function reply(speech) {
+  const lang = T[detectLang(speech) || langSelect.value];
+  const lower = speech.toLowerCase();
+  if (!speech.trim()) return { text: lang.stillThere, end: true, lang: detectLang(speech) };
+  if (lang.transferWords.some(w => lower.includes(w)) || T.en.transferWords.some(w => lower.includes(w)) || T.sw.transferWords.some(w => lower.includes(w))) {
+    return { text: lang.transfer, end: true, lang: detectLang(speech), transfer: true };
+  }
+  for (const f of [...T.en.faq.map(f => ({...f, l: "en"})), ...T.sw.faq.map(f => ({...f, l: "sw"}))]) {
+    if (f.keys.some(k => lower.includes(k))) return { text: f.answer, lang: f.l };
+  }
+  return { text: lang.fallback, lang: detectLang(speech) };
+}
+
+function handle(speech) {
+  if (!active) return;
+  add("caller", speech || "(silence)");
+  const r = reply(speech);
+  add("assistant", r.text);
+  if (r.end) {
+    sys(r.transfer ? "Call transferred to a team member (simulated)" : "Call ended");
+    active = false;
+    say.disabled = true;
+    send.disabled = true;
+  }
+}
+
+document.getElementById("inbound").onclick = () => startCall(false);
+document.getElementById("outbound").onclick = () => startCall(true);
+document.getElementById("reset").onclick = () => {
+  phone.innerHTML = "";
+  active = false;
+  say.disabled = true;
+  send.disabled = true;
+  say.value = "";
+};
+send.onclick = () => { const v = say.value.trim(); say.value = ""; handle(v); };
+say.addEventListener("keydown", e => { if (e.key === "Enter") send.onclick(); });
+</script>
+</body>
+</html>
